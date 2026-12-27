@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Twiggy Genie</title>
+  <meta name="description" content="Tell Genie what you feel like eating. It finds dishes that fit your diet, allergies and budget, and orders after you say yes.">
+  <meta name="theme-color" content="#FF9EC0">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;600;700&family=Baloo+2:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="welcome" hidden></div>
+  <div id="app" hidden>
+    <header class="top">
+      <a class="logo" href="#/home">twiggy</a>
+      <button id="where" aria-label="Change delivery address"></button>
+      <nav class="tabs" aria-label="Main">
+        <a href="#/home" data-nav="home">Home</a><a href="#/explore" data-nav="explore">Explore</a><a href="#/places" data-nav="places">Restaurants</a><a href="#/plan" data-nav="plan">Plan a meal</a><a href="#/orders" data-nav="orders">Orders</a>
+      </nav>
+      <a class="nav cart" href="#/cart" data-nav="cart"><span id="cart-total">Cart</span><b class="count"></b></a>
+      <a id="avatar" href="#/account" data-nav="account" aria-label="Your account"></a>
+    </header>
+    <div id="view"><main id="page"></main><footer id="foot"></footer></div>
+    <aside id="genie" aria-label="Genie"></aside>
+    <a id="live" hidden></a>
+    <nav class="bottom" aria-label="Shortcuts">
+      <a href="#/home" data-nav="home">Home</a><a href="#/explore" data-nav="explore">Explore</a><a href="#/genie" data-nav="genie">Genie</a><a href="#/orders" data-nav="orders">Orders</a><a href="#/cart" data-nav="cart">Cart <b class="count"></b></a>
+    </nav>
+  </div>
+  <dialog id="sheet" class="sheet"></dialog>
+  <dialog id="confirm"></dialog>
+  <div id="toast" role="status"></div>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

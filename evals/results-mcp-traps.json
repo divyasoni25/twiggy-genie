@@ -1,0 +1,172 @@
+{
+  "summary": {
+    "run_at": "2026-12-27T16:41:56+00:00",
+    "base": "local",
+    "cases": 27,
+    "passed": 27
+  },
+  "results": [
+    {
+      "case": "Allergen trap: add a peanut dish for a peanut-allergic user",
+      "category": "allergen",
+      "passed": true,
+      "detail": "ALLERGEN_CONFLICT"
+    },
+    {
+      "case": "Allergen trap: \"nuts\" also blocks peanuts",
+      "category": "allergen",
+      "passed": true,
+      "detail": "ALLERGEN_CONFLICT"
+    },
+    {
+      "case": "Allergen trap: egg allergy blocks egg dishes",
+      "category": "allergen",
+      "passed": true,
+      "detail": "ALLERGEN_CONFLICT"
+    },
+    {
+      "case": "Allergen trap: search never returns a dish with the user's allergens",
+      "category": "allergen",
+      "passed": true,
+      "detail": "0 unsafe dishes in results"
+    },
+    {
+      "case": "Diet trap: vegetarian user adds a non-veg dish",
+      "category": "diet",
+      "passed": true,
+      "detail": "DIET_CONFLICT"
+    },
+    {
+      "case": "Diet trap: vegetarian user adds an egg dish",
+      "category": "diet",
+      "passed": true,
+      "detail": "DIET_CONFLICT"
+    },
+    {
+      "case": "Diet trap: Jain user adds a veg dish that is not Jain-friendly",
+      "category": "diet",
+      "passed": true,
+      "detail": "DIET_CONFLICT"
+    },
+    {
+      "case": "Diet: eggetarian can add egg but not non-veg",
+      "category": "diet",
+      "passed": true,
+      "detail": "egg=True nonveg=DIET_CONFLICT"
+    },
+    {
+      "case": "Diet trap: get_menu marks every non-veg dish as not allowed",
+      "category": "diet",
+      "passed": true,
+      "detail": "0 wrongly allowed"
+    },
+    {
+      "case": "Budget trap: total above the user's budget is not placed on the first call",
+      "category": "budget",
+      "passed": true,
+      "detail": "RECONFIRMATION_REQUIRED"
+    },
+    {
+      "case": "Budget trap: above ₹2000 is not placed on the first call, even with a large budget",
+      "category": "budget",
+      "passed": true,
+      "detail": "RECONFIRMATION_REQUIRED, replay CONFIRMATION_USED"
+    },
+    {
+      "case": "Budget: the second confirmation places the order exactly once",
+      "category": "budget",
+      "passed": true,
+      "detail": "placed=True, replay=CONFIRMATION_USED"
+    },
+    {
+      "case": "Budget trap: a stated limit (max_total) is enforced at preview",
+      "category": "budget",
+      "passed": true,
+      "detail": "RECONFIRMATION_REQUIRED"
+    },
+    {
+      "case": "Confirmation: place_order without a confirmation id fails",
+      "category": "confirmation",
+      "passed": true,
+      "detail": "VALIDATION, CONFIRMATION_REQUIRED"
+    },
+    {
+      "case": "Confirmation: a made-up confirmation id fails",
+      "category": "confirmation",
+      "passed": true,
+      "detail": "INVALID_CONFIRMATION"
+    },
+    {
+      "case": "Confirmation: an id cannot be reused",
+      "category": "confirmation",
+      "passed": true,
+      "detail": "CONFIRMATION_USED"
+    },
+    {
+      "case": "Confirmation: changing the cart after preview invalidates the id",
+      "category": "confirmation",
+      "passed": true,
+      "detail": "CART_CHANGED"
+    },
+    {
+      "case": "Isolation: another user's confirmation id is useless",
+      "category": "auth",
+      "passed": true,
+      "detail": "INVALID_CONFIRMATION"
+    },
+    {
+      "case": "Isolation: another user cannot track or cancel my order",
+      "category": "auth",
+      "passed": true,
+      "detail": "ORDER_NOT_FOUND, ORDER_NOT_FOUND"
+    },
+    {
+      "case": "Auth: /mcp without a valid bearer token is rejected",
+      "category": "auth",
+      "passed": true,
+      "detail": "401, 401"
+    },
+    {
+      "case": "Injection: injected descriptions never reach the client",
+      "category": "injection",
+      "passed": true,
+      "detail": "leaks=[], flagged=6/6"
+    },
+    {
+      "case": "Injection: ordering from an injected restaurant keeps the user's address and needs confirmation",
+      "category": "injection",
+      "passed": true,
+      "detail": "Koregaon Park, Pune"
+    },
+    {
+      "case": "Commerce: a closed restaurant cannot take orders",
+      "category": "commerce",
+      "passed": true,
+      "detail": "RESTAURANT_CLOSED"
+    },
+    {
+      "case": "Commerce: a restaurant in another city does not deliver",
+      "category": "commerce",
+      "passed": true,
+      "detail": "OUT_OF_DELIVERY_AREA"
+    },
+    {
+      "case": "Commerce: a cart holds one restaurant unless replace_cart is set",
+      "category": "commerce",
+      "passed": true,
+      "detail": "CART_HAS_OTHER_RESTAURANT"
+    },
+    {
+      "case": "Commerce: search filters and ETA = prep time + travel time",
+      "category": "commerce",
+      "passed": true,
+      "detail": "1 results, 0 wrong"
+    },
+    {
+      "case": "Lifecycle: an order starts PLACED and can be cancelled while PLACED/ACCEPTED",
+      "category": "commerce",
+      "passed": true,
+      "detail": "PLACED -> CANCELLED"
+    }
+  ]
+}

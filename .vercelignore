@@ -1,0 +1,13 @@
+.venv
+.git
+.github
+var
+tests
+evals
+**/__pycache__
+.pytest_cache
+Dockerfile
+render.yaml
+*.md
+!data/DATASET.md
+docs

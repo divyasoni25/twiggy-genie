@@ -1,0 +1,25 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: twiggy }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -r requirements-dev.txt
+      - name: Unit and HTTP/MCP tests (SQLite)
+        run: pytest
+      - name: Same tests on Postgres
+        run: pytest
+        env: { TEST_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/twiggy" }
+      - name: MCP trap suite
+        run: python -m evals.mcp_traps
+      - name: Genie evals (40 intents + adversarial)
+        run: python -m evals.run_evals --extra
