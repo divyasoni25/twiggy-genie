@@ -86,6 +86,16 @@ def chosen(text: str, options: list[dict]) -> dict | None:
     return options[i] if i < len(options) else None
 
 
+def quick(ctx, text: str, p: dict) -> bool:
+    """Turns with one clear meaning are answered by code at once, without waiting for a model."""
+    if chosen(text, ctx.state.get("options") or []):
+        return True
+    if p.get("command") in ("track_order", "view_cart", "clear_cart", "usual"):
+        return len(text.split()) <= 7
+    edit = p.get("edit")
+    return bool(edit and edit["kind"] == "set_quantity" and len(text.split()) <= 5)
+
+
 async def show_ideas(ctx, p):
     """The user asked for ideas: show up to three dishes from different restaurants and leave the cart alone."""
     picks, seen = [], set()

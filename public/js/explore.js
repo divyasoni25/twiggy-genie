@@ -168,5 +168,5 @@ export function connect(el) {
 
 export function footer() {
   $('#foot').innerHTML = `<div class="mcp-line"><div><h2>Order from Claude, Cursor or your own AI app</h2><p>Connect it to Twiggy with this MCP link.</p></div><div class="mcp-url"><code>${esc(mcpUrl())}</code><button class="btn" data-copy="${esc(mcpUrl())}" data-done="MCP link copied">Copy link</button><a class="link" href="#/connect">How to connect</a></div></div>
-    <div class="foot-end"><p>Twiggy Genie is a demo. No real food is delivered and nothing is charged. Photos from Unsplash show the kind of dish, so check the dish details for allergens.</p><nav aria-label="Footer"><a href="#/explore">Explore</a><a href="#/places">Restaurants</a><a href="#/plan">Plan a meal</a><a href="#/account">Your account</a></nav></div>`;
+    <div class="foot-end"><p>Twiggy Genie is a demo. No real food is delivered and nothing is charged. Photos are illustrations of the kind of dish, so check the dish details for allergens.</p><nav aria-label="Footer"><a href="#/explore">Explore</a><a href="#/places">Restaurants</a><a href="#/plan">Plan a meal</a><a href="#/account">Your account</a></nav></div>`;
 }

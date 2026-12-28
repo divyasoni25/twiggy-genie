@@ -1,4 +1,4 @@
-import { $, $$, api, baseName, changed, confirmBox, CUISINES, esc, genieArt, me, plate, rupees, setCart, STAGES, stepper, store, toast, vegMark, wide } from './core.js';
+import { $, $$, orderPlaced, api, baseName, changed, confirmBox, CUISINES, esc, genieArt, me, plate, rupees, setCart, STAGES, stepper, store, toast, vegMark, wide } from './core.js';
 import { addressSheet } from './account.js';
 import { dishCard, groupBox, reorder, restaurantCard, wireGroup } from './explore.js';
 import { send } from './genie.js';
@@ -17,8 +17,10 @@ function varied(dishes, n) {
   const names = new Set(), places = {};
   return dishes.filter((d) => { const k = baseName(d.name); if (names.has(k) || (places[d.restaurant_id] || 0) > 1) return false; names.add(k); places[d.restaurant_id] = (places[d.restaurant_id] || 0) + 1; return true; }).slice(0, n);
 }
+const browse = () => [api('/api/dishes?sort=rating'), api('/api/dishes?sort=price&min_rating=4'), api('/api/restaurants?limit=25&sort=rating')];
+export const warm = () => { Promise.all(browse()).catch(() => {}); };
 export async function home(el) {
-  const [top, cheap, near, orders] = await Promise.all([api('/api/dishes?sort=rating'), api('/api/dishes?sort=price&min_rating=4'), api('/api/restaurants?limit=25&sort=rating'), api('/api/orders')]);
+  const [top, cheap, near, orders] = await Promise.all([...browse(), api('/api/orders')]);
   const first = me().name && me().name !== 'Eval user' ? `, ${esc(me().name.split(' ')[0])}` : '';
   const past = [...new Map(orders.filter((o) => o.status !== 'CANCELLED').map((o) => [o.items.map((i) => i.dish_id).join(), o])).values()].slice(0, 3);
   const best = varied(top.dishes, 11), deal = cheap.dishes[0], usual = past[0], showcase = best.slice(8);
@@ -92,11 +94,13 @@ export async function cart(el) {
 }
 
 async function place(btn) {
-  btn.disabled = true;
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Checking your order';
   try {
     const p = await api('/api/orders/preview', 'POST', {});
     const list = p.items.map((i) => `${i.quantity} × ${i.name}`).join(', ');
     if (!await confirmBox({ title: `Place this order for ${rupees(p.total)}?`, text: `${list} from ${p.restaurant.name}, to ${p.delivery_address}.`, yes: 'Yes, place it' })) return;
+    btn.textContent = 'Placing your order';
     let order;
     try { order = await api('/api/orders', 'POST', { confirmation_id: p.confirmation_id }); } catch (e) {
       if (e.code !== 'RECONFIRMATION_REQUIRED') throw e;
@@ -106,7 +110,8 @@ async function place(btn) {
     store.live = order; changed('order');
     setCart(await api('/api/cart'));
     location.hash = `#/order/${encodeURIComponent(order.order_id)}`;
-  } catch (e) { toast(e.message); setCart(await api('/api/cart')); } finally { btn.disabled = false; }
+    orderPlaced(order);
+  } catch (e) { toast(e.message); setCart(await api('/api/cart')); } finally { btn.disabled = false; btn.textContent = label; }
 }
 
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });

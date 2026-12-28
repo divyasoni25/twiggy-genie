@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <div id="progress"></div>
   <div id="welcome" hidden></div>
   <div id="app" hidden>
     <header class="top">
@@ -27,12 +28,14 @@
     <div id="view"><main id="page"></main><footer id="foot"></footer></div>
     <aside id="genie" aria-label="Genie"></aside>
     <a id="live" hidden></a>
+    <a id="cartbar" href="#/cart" hidden></a>
     <nav class="bottom" aria-label="Shortcuts">
       <a href="#/home" data-nav="home">Home</a><a href="#/explore" data-nav="explore">Explore</a><a href="#/genie" data-nav="genie">Genie</a><a href="#/orders" data-nav="orders">Orders</a><a href="#/cart" data-nav="cart">Cart <b class="count"></b></a>
     </nav>
   </div>
   <dialog id="sheet" class="sheet"></dialog>
   <dialog id="confirm"></dialog>
+  <dialog id="placed" aria-label="Order placed"></dialog>
   <div id="toast" role="status"></div>
   <script src="/app.js" type="module"></script>
 </body>

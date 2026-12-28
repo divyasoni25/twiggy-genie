@@ -20,17 +20,35 @@ export const allergenText = (list) => list.map((a) => (ALLERGENS[a] || a).toLowe
 export const store = { token: localStorage.getItem('twiggy_token'), account: null, cart: null, live: null, group: { code: null, members: [] } };
 const listeners = new Set();
 export const onChange = (fn) => { listeners.add(fn); };
-export const changed = (what) => listeners.forEach((fn) => fn(what));
+export const changed = (what, data) => listeners.forEach((fn) => fn(what, data));
 export const me = () => store.account?.user;
-export const setCart = (cart) => { store.cart = cart; changed('cart'); };
-export const setAccount = (a) => { store.account = { ...store.account, ...a }; changed('account'); };
+export function setCart(cart) {
+  const before = store.cart;
+  store.cart = cart;
+  changed('cart');
+  const added = before && cart.items.find((i) => i.quantity > (before.items.find((b) => b.dish_id === i.dish_id)?.quantity || 0));
+  if (added) changed('added', added);
+}
+export const setAccount = (a) => { fresh.clear(); store.account = { ...store.account, ...a }; changed('account'); };
 
 export function setToken(t) {
+  fresh.clear();
   store.token = t;
   if (t) localStorage.setItem('twiggy_token', t); else localStorage.removeItem('twiggy_token');
 }
 
-export async function api(path, method = 'GET', body) {
+const fresh = new Map(), KEEP = 60000;
+/** Menus and dish lists are kept for a minute, so going back to a page or opening a hovered link is instant. */
+export function api(path, method = 'GET', body) {
+  if (method !== 'GET' || !/^\/api\/(dishes|restaurants)/.test(path)) return request(path, method, body);
+  const hit = fresh.get(path);
+  if (hit && Date.now() - hit.at < KEEP) return hit.data;
+  const data = request(path);
+  fresh.set(path, { at: Date.now(), data });
+  data.catch(() => fresh.delete(path));
+  return data;
+}
+async function request(path, method = 'GET', body) {
   const res = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(store.token ? { authorization: `Bearer ${store.token}` } : {}) }, body: body && JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && store.token) { changed('signed-out'); throw new Error('Your session ended. Log in again.'); }
@@ -72,9 +90,40 @@ export async function addDish(id, quantity = 1, { replace = false } = {}) {
 export async function setQuantity(id, quantity) {
   try { setCart(await api(`/api/cart/items/${id}`, 'PUT', { quantity })); } catch (e) { toast(e.message); }
 }
-export const inCart = (id) => store.cart?.items.find((i) => i.dish_id === id)?.quantity || 0;
+const inCart = (id) => store.cart?.items.find((i) => i.dish_id === id)?.quantity || 0;
+const wanted = new Map();
+const shown = (id) => wanted.get(id) ?? inCart(id);
+let queue = Promise.resolve();
+/** Show the new quantity at once, then save it. Saves run one after another, and only the latest quantity is sent. */
+function want(id, quantity) {
+  wanted.set(id, quantity); changed('steppers');
+  queue = queue.then(async () => {
+    const q = wanted.get(id);
+    if (q !== undefined && q !== inCart(id)) await (inCart(id) ? setQuantity(id, q) : addDish(id, q));
+    if (wanted.get(id) === q) wanted.delete(id);
+    changed('steppers');
+  });
+}
+export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fly(from) {
+  const to = $$('[data-nav=cart]').find((a) => a.offsetParent), img = from.closest('li, article')?.querySelector('.plate');
+  if (!to || !img || calm() || !img.animate) return;
+  const a = img.getBoundingClientRect(), b = to.getBoundingClientRect(), size = Math.min(a.width, 120), ghost = img.cloneNode();
+  Object.assign(ghost.style, { position: 'fixed', left: `${a.left + (a.width - size) / 2}px`, top: `${a.top + (a.height - size) / 2}px`, width: `${size}px`, height: `${size}px`, borderRadius: '50%', zIndex: 40, pointerEvents: 'none' });
+  document.body.append(ghost);
+  const x = b.left + b.width / 2 - (a.left + a.width / 2), y = b.top + b.height / 2 - (a.top + a.height / 2);
+  ghost.animate([{ transform: 'none' }, { transform: `translate(${x * .5}px, ${y * .5 - 60}px) scale(.7)`, offset: .5 }, { transform: `translate(${x}px, ${y}px) scale(.15)`, opacity: .4 }], { duration: 600, easing: 'ease-in-out' }).onfinish = () => ghost.remove();
+}
+export function orderPlaced(o) {
+  const d = $('#placed');
+  d.innerHTML = `<svg class="tick" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="33"/><path d="M21 37l11 11 20-23"/></svg><h2>Order placed</h2><p>${esc(o.restaurant.name)} has your order. It should reach you in about ${o.eta_minutes} minutes.</p>
+    <ul>${o.items.map((i) => `<li>${plate(i.name)}<span>${i.quantity} × ${esc(i.name)}</span><b>${rupees(i.line_total)}</b></li>`).join('')}</ul><p class="paid"><span>Pay on delivery</span><b>${rupees(o.total)}</b></p>
+    <a class="btn wide" href="#/order/${encodeURIComponent(o.order_id)}">Track my order</a><button type="button" class="link">Close</button>`;
+  $$('a, button', d).forEach((b) => { b.onclick = () => d.close(); });
+  if (!d.open) d.showModal();
+}
 export function stepper(id, name) {
-  const q = inCart(id);
+  const q = shown(id);
   return q ? `<span class="stepper" data-dish="${id}"><button type="button" data-step="-1" aria-label="Remove one ${esc(name)}">−</button><b aria-live="polite">${q}</b><button type="button" data-step="1" aria-label="Add one ${esc(name)}">+</button></span>`
     : `<button type="button" class="add" data-dish="${id}" data-step="1" aria-label="Add ${esc(name)}">Add</button>`;
 }
@@ -88,8 +137,13 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-step]');
   const id = b?.closest('[data-dish]')?.dataset.dish;
   if (!id) return;
-  const q = inCart(id), step = Number(b.dataset.step);
-  if (!q) addDish(id); else setQuantity(id, q + step);
+  const step = Number(b.dataset.step);
+  if (step > 0) fly(b);
+  want(id, Math.max(0, shown(id) + step));
+});
+document.addEventListener('pointerover', (e) => {
+  const menu = e.target.closest?.('a[href^="#/r/"]');
+  if (menu && store.token) api(`/api/restaurants/${menu.hash.slice(4)}/menu`).catch(() => {});
 });
 
 const COOKER = `<g><ellipse cx="160" cy="352" rx="96" ry="9" fill="#0F4A38" opacity=".18"/><path d="M226 282h62a10 10 0 0 1 10 10v2a10 10 0 0 1-10 10h-62z" fill="#16261F"/><path d="M94 288H72a9 9 0 0 0 0 18h22z" fill="#16261F"/>

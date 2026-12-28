@@ -58,7 +58,7 @@ python -m evals.mcp_traps
 python -m evals.run_evals --extra
 ```
 
-- `pytest` runs 63 tests: guardrails, commerce, browsing and filters, confirmation flow, accounts and addresses, meal plans, Genie in three languages, group orders, HTTP and MCP.
+- `pytest` runs 64 tests: guardrails, commerce, browsing and filters, confirmation flow, accounts and addresses, meal plans, Genie in three languages, group orders, HTTP and MCP.
 - `evals.mcp_traps` makes 27 direct attacks on `/mcp`, the way the hidden tests do.
 - `evals.run_evals --extra` runs Genie on the 40 sample intents plus 17 adversarial ones.
 
@@ -75,6 +75,41 @@ All configuration is optional. See [.env.example](.env.example).
 | `ENFORCE_OPEN_HOURS` | false | Also closes restaurants outside their `open_hours`. `is_open: false` is always enforced. |
 
 If both LLM providers fail, Genie answers that turn with the rule-based planner, and the eval reports how often that happened.
+
+## Test logins
+
+- **Web app:** open the [live app](https://twiggy-genie-five-opal.vercel.app) and click **Try a demo account**. It needs no email or password, and creates a fresh vegetarian, peanut-allergic user in Bengaluru with a ₹500 budget. You can also sign up with any email.
+- **MCP and REST:** create a token for any diet, allergens, city and budget. See [Getting a test token](#getting-a-test-token-for-the-mcp-server).
+
+## Feature status
+
+| Item | Status | Where |
+|---|---|---|
+| M1 Auth and profile | Done | `auth.py`, `account.py` |
+| M2 Commerce API, ETA, order lifecycle | Done | `commerce.py` |
+| M3 MCP server, 8 typed tools, per-user auth | Done | `mcp_server.py` |
+| M4 Genie agent, multi-turn, preview before "yes" | Done | `genie/` |
+| M5 Guardrails in code | Done | `guardrails.py`, `commerce.py` |
+| M6 Evals, 40 sample intents and 17 extra | Done; the LLM row predates the latest changes | `evals/` |
+| G1 Streaming and tool-call trace | Done | `genie/agent.py` |
+| G2 Preference memory ("my usual") | Done | `genie/planner.py` |
+| G3 Live tracking in the chat | Done | `events.py` |
+| Voice, Hinglish, group orders, time and weather | Done | `voice.js`, `hindi.py`, `groups.py`, `suggestions.py` |
+| Real payments, emailed password reset, OAuth for MCP | Not built | |
+
+## AI usage log
+
+I built this project with AI help, using Claude Code.
+
+| Area | What AI did | What I did |
+|---|---|---|
+| Planning | Proposed the architecture and compared options | Chose Python, Gemini with a Groq fallback, Neon and Vercel |
+| Code | Wrote most of the backend, agent and web app code | Directed the features, tried the app, and reported what broke |
+| Interface | Built the pages and wrote the prompts for the dish photos (generated in Canva) | Asked for the tabs, filters, wording, photos and voice behaviour |
+| Tests and evals | Wrote the tests, trap suite and eval script, and ran them | Reviewed the results |
+| Docs | Drafted the README, ARCHITECTURE.md and diagrams | Reviewed them |
+
+At run time, Genie uses Gemini, with Groq as an optional fallback and a rule-based planner when no model is available.
 
 ## Google sign-in
 
@@ -166,16 +201,17 @@ The rules below hold in both modes and are enforced in code.
 - **Menu:** each dish with price, rating, spice, time and allergens, plus search, price, veg and spice filters. Dishes you can't eat are hidden, or shown with the reason.
 - **Plan a meal:** full meals for N people within a total budget, each from one restaurant.
 - **Checkout:** address, total, and a second "are you sure?" above ₹2,000 or your budget.
+- **Clear feedback:** an added dish flies to the cart and a bar shows its name, the item count, the total and **View cart**. A placed order gets its own "Order placed" screen.
 - **Tracking:** a rider moves along a drawn street map from the restaurant to your home, with the minutes left. The ride is simulated and the clock is sped up.
 - **Account:** name, food preferences, up to 10 saved addresses (city, area, building, landmark, PIN code, phone, optional browser location), change or set a password, sign-in methods, and a ready-made MCP setup to copy.
 - **MCP link:** at the bottom of every page, with setup steps for Claude, Cursor and other clients.
-- **Dish photos** are from Unsplash (free licence). They show the kind of dish, not the restaurant's own plate.
+- **Dish photos** are AI-generated in Canva, so the plates and light match. Two (Veg Manchurian, Veg Thali) are Unsplash photos (free licence) with a new background. They show the kind of dish, not the restaurant's own plate.
 
 There is no email service, so there is no emailed password reset. Someone who forgets their password can continue with Google using the same email, then set a new one.
 
 ## Bonus features
 
-- **Voice in English and Hindi:** pick the language, tap the microphone and speak, or turn on "Hey Genie" for hands-free use. Genie waits for a pause of about 2.5 seconds, and longer when the sentence sounds unfinished ("I want…"). Spoken requests get spoken answers (Web Speech API, Chrome or Edge).
+- **Voice in English and Hindi:** pick the language, tap the microphone and speak, or turn on "Hey Genie" for hands-free use. Genie waits for a pause of about one second, and longer when the sentence sounds unfinished ("I want…"). Spoken requests get spoken answers, and after a question Genie listens again (Web Speech API, Chrome or Edge).
 - **Hinglish and Hindi:** "kuch teekha chahiye 300 ke andar" or "दो मसाला डोसा चाहिए". Genie answers in the same language. Allergies said in Hindi are enforced in code too.
 - **Group orders:** add a dish, choose **Start a group order** and share the link. Friends join without an account, give their own diet and allergies, and see only dishes that suit both them and the host. Their picks go into the host's cart, which cancels any earlier preview, so the host always confirms the final total.
 - **Time and weather:** suggestions follow the hour and the current weather in the user's city (Open-Meteo, no key). If the weather service is down, only the time is used.

@@ -17,10 +17,11 @@ from .format import format_order, order_placed
 from .llm import llm_providers, llm_turn
 from .hindi import language, over_text, tr
 from .parser import is_actionable, is_affirmative, is_negative, parse_message, singular
-from .planner import absorb_session_constraints, planner_turn, preview, small_talk, UNFINISHED
+from .planner import absorb_session_constraints, planner_turn, preview, quick, small_talk, UNFINISHED
 
 log = logging.getLogger("genie")
 CART_TOOLS = {"add_to_cart", "update_cart_item", "clear_cart", "place_order"}
+OPTION_FIELDS = ("id", "name", "price", "spice_level", "rating", "eta_minutes", "restaurant")
 RETRY_PREVIEW = {"CONFIRMATION_EXPIRED", "CART_CHANGED", "CONFIRMATION_USED"}
 
 
@@ -150,18 +151,28 @@ class Genie:
                     shown.append({**self.s.commerce.dish_public(d, user(), r["travel_minutes"]), "restaurant": r["name"]})
             if shown:
                 turn["options"] = shown
-                state["options"] = [{k: o[k] for k in ("id", "name", "price", "spice_level", "rating", "eta_minutes", "restaurant")} for o in shown]
+                state["options"] = [{k: o[k] for k in OPTION_FIELDS} for o in shown]
             return shown
+
+        def lead_with(reply):
+            """Put the dish that the reply names first at the top, so "the first one" is the one Genie talked about."""
+            low = reply.lower()
+            def place(o):
+                at = low.find(re.sub(r"\s*\(.*?\)", "", o["name"]).lower())
+                return at if at >= 0 else len(low)
+            turn["options"] = sorted(turn["options"], key=place)
+            state["options"] = [{k: o[k] for k in OPTION_FIELDS} for o in turn["options"]]
 
         async def say(text, **flags):
             turn["text"] = text
             if turn["options"]:
+                lead_with(text)
                 await _emit({"type": "options", "options": turn["options"]})
             turn["flags"].update(flags)
             for chunk in re.findall(r".{1,24}(?:\s|$)|.+", text, flags=re.S):
                 await _emit({"type": "text", "delta": chunk})
 
-        ctx = SimpleNamespace(tools=SimpleNamespace(call=call), state=state, say=say, show=show, catalog=self.catalog, user=user, tool_list=tool_list)
+        ctx = SimpleNamespace(tools=SimpleNamespace(call=call), state=state, say=say, show=show, lead_with=lead_with, catalog=self.catalog, user=user, tool_list=tool_list)
         try:
             await self._run_turn(ctx, message, gate, turn)
         except Exception:
@@ -224,6 +235,8 @@ class Genie:
             if (reply := small_talk(message)) and UNFINISHED.search(message.lower().strip()):
                 return await say(reply, clarifying=True)
             if not state["history"] and len(message.split()) <= 4 and not is_actionable(parsed) and "?" not in message and not small_talk(message):
+                return await planner_turn(ctx, message)
+            if quick(ctx, message, parsed):
                 return await planner_turn(ctx, message)
             absorb_session_constraints(state, parsed)
             try:

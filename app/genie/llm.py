@@ -1,13 +1,17 @@
 """LLM mode: any OpenAI-compatible chat-completions endpoint with tool calling."""
+import asyncio
 import json
 import os
 import re
+from contextlib import asynccontextmanager
+from weakref import WeakKeyDictionary
 
 import httpx
 
 from .format import describe_constraints, format_preview, price_line
 
 HIDDEN_FROM_LLM = {"place_order"}
+CLIENTS = WeakKeyDictionary()
 PRESETS = {
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite", 0.30, 2.50),
     "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", 0.33, 0.71),
@@ -84,12 +88,12 @@ How you talk
 
 What to do
 1. They ask for ideas, options, a comparison, or "what should I eat": search_restaurants, then show_options with 2 to 4 varied dishes, name your favourite and why, and ask which they want. Do not touch the cart.
-2. They ask for food and give any detail (a dish, cuisine, restaurant, price, spice, time, "light", "dessert"), or say order, get me, I want: act. Search with every filter they gave, pick the ONE best match, clear_cart, add_to_cart, then preview_order (max_total if they gave a limit). Do not ask permission to search or add.
+2. They ask for food and give any detail (a dish, cuisine, restaurant, price, spice, time, "light", "dessert"), or say order, get me, I want: act. Search with every filter they gave, pick the ONE best match, clear_cart, add_to_cart, then preview_order (max_total if they gave a limit). Call clear_cart, every add_to_cart and preview_order together in one step. With them, write one short sentence saying what you picked and why, without a price. Do not ask permission to search or add.
 3. They give nothing to go on ("something nice", "I'm hungry"): ask one friendly question, no tools.
 4. They choose from the options on screen ("the second one"): add that dish id, then preview_order.
 5. Changes: "make it two" is update_cart_item. "Swap X for something less spicy": get_menu of the cart's restaurant, set X to 0, add an allowed dish with a lower spice_level, preview_order.
 6. For a group or several people, use one restaurant and set quantities to match. If they give a number of plates, keep that number even when it is expensive: the app handles the extra confirmation.
-7. After preview_order, tell them in a sentence what you chose and why, and ask if you should place it. You cannot place orders: the app does it after they say yes.
+7. The app adds the total, the arrival time and the question "Shall I place it?" after your preview sentence. You cannot place orders: the app does it after they say yes.
 
 Limits
 - Never add or suggest a dish that breaks the diet or an allergen. If they ask for one, or an allergy rules out part of what they wanted, say plainly that you can't and why, and offer a safe alternative.
@@ -111,12 +115,26 @@ def drop_closing_question(reply: str) -> str:
     return " ".join(parts[:-1] if parts[-1].endswith("?") else parts)
 
 
+@asynccontextmanager
+async def _client():
+    """One connection per event loop, kept open so later calls skip the TLS handshake."""
+    loop = asyncio.get_running_loop()
+    client = CLIENTS.get(loop)
+    if client is None or client.is_closed:
+        client = CLIENTS[loop] = httpx.AsyncClient(timeout=25, limits=httpx.Limits(keepalive_expiry=120))
+    yield client
+
+
 async def _complete(p: dict, messages: list, tools: list) -> dict:
     payload = {"model": p["model"], "messages": messages, "tools": tools, "tool_choice": "auto"}
     if "generativelanguage" not in p["base_url"]:
         payload["temperature"] = 0.4
-    async with httpx.AsyncClient(timeout=45) as client:
-        res = await client.post(f"{p['base_url']}/chat/completions", headers={"authorization": f"Bearer {p['api_key']}"}, json=payload)
+    async with _client() as client:
+        send = lambda: client.post(f"{p['base_url']}/chat/completions", headers={"authorization": f"Bearer {p['api_key']}"}, json=payload)
+        try:
+            res = await send()
+        except (httpx.RemoteProtocolError, httpx.ReadError):
+            res = await send()
     if res.status_code != 200:
         raise RuntimeError(f"LLM HTTP {res.status_code}: {res.text[:300]}")
     return res.json()
@@ -133,7 +151,7 @@ async def llm_turn(ctx, text: str, providers: list[dict], max_steps: int = 8):
     start = list(messages)
     for p in providers:
         messages = list(start)
-        cart_changed = False
+        cart_changed, explain, lead = False, False, ""
         known = f"{user['budget']} 2000 {text} {json.dumps(state['constraints'])} {json.dumps(state.get('options') or [])} " + " ".join(m["content"] for m in state["history"][-10:])
         try:
             for _ in range(max_steps):
@@ -167,11 +185,17 @@ async def llm_turn(ctx, text: str, providers: list[dict], max_steps: int = 8):
                     else:
                         r = await tools.call(name, args)
                     cart_changed = cart_changed or (name in ("add_to_cart", "update_cart_item") and r["ok"])
+                    explain = explain or not r["ok"] or "nothing_found" in r["data"]
                     if name == "preview_order" and r["ok"]:
                         preview = r["data"]
+                        explain = explain or bool(preview["warnings"])
                     content = json.dumps(slim(name, r["data"]) if r["ok"] else {"error": r["error"]}, ensure_ascii=False)[:6000]
                     known += content
                     messages.append({"role": "tool", "tool_call_id": call["id"], "content": content})
+                if msg.get("content"):
+                    lead = drop_closing_question(keep_true_amounts(msg["content"].strip(), known))
+                if preview and not explain and any(c["function"]["name"] == "preview_order" for c in calls):
+                    return await say(f"{lead} {price_line(preview, state['lang'])}".strip() if lead else format_preview(preview, state['lang']), preview=preview)
             if not preview and cart_changed:
                 limit = state["constraints"].get("max_total")
                 r = await tools.call("preview_order", {"max_total": limit} if limit else {})

@@ -102,7 +102,13 @@ In LLM mode the same policy is in a short system prompt, except for a short, vag
 
 Plain JavaScript modules with hash routes, served from `public/`. The browser holds no rules: every button calls the same API as Genie, and errors such as `CART_HAS_OTHER_RESTAURANT` or `RECONFIRMATION_REQUIRED` become questions to the user. The rider map is drawn as SVG. Its position comes from the order's own timeline, so a refresh shows the rider in the right place.
 
-**Voice.** `voice.js` keeps the microphone open and sends only after a pause: 2.5 seconds normally, 6 seconds if the last word needs more ("want", "for", "under"), 1.2 seconds for a plain "yes". If the sentence still looks unfinished, it stays in the text box. The server has the same check, so "I want" never starts a search.
+**Voice.** `voice.js` keeps the microphone open and sends only after a pause: 0.9 seconds once the browser marks the words as final, 1.5 seconds otherwise, 5 seconds if the last word needs more ("want", "for", "under"), 0.6 seconds for a plain "yes". If the sentence still looks unfinished, it stays in the text box. The server has the same check, so "I want" never starts a search. After a spoken reply that ends in a question, the microphone opens again, so the user can just say "yes".
+
+**Fast on a slow link.** The function runs next to the database, so a request takes under 100 ms there, but a user in India still pays a round trip of about a quarter of a second each time. So the browser hides it:
+- **Cart taps show at once.** `core.js` draws the new quantity, then saves it through a queue that sends only the latest number. If the server refuses (allergen, other restaurant), the old number comes back.
+- **Parallel start.** Account, cart, orders, group and greeting load together, not one after another.
+- **Short cache.** Menus and dish lists are kept for 60 seconds in memory and cleared when the diet or address changes. Pointing at a restaurant loads its menu early. The server still checks every add and every order.
+- **Fewer model calls.** Picking a shown option, "make it two" and "track my order" are answered by code. After a clean `preview_order`, code writes the closing line, which saves the last model call.
 
 **Browsing.** Explore and the menus use `browse_dishes` and `get_menu`, which apply the same `check_dish` as search. The filters only narrow that safe list.
 

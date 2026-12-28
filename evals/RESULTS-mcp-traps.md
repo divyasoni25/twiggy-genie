@@ -1,6 +1,6 @@
 # MCP trap suite
 
-Run at 2026-12-27T16:41:56+00:00 against local: **27/27 passed**.
+Run at 2026-12-27T18:34:56+00:00 against local: **27/27 passed**.
 
 | Category | Case | Result | Detail |
 |---|---|---|---|

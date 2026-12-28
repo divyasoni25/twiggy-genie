@@ -4,7 +4,7 @@ const WAKE = /(?:hey|hi|hello|ok|okay|हे|हाय)[\s,]+(?:genie|jeanie|jin
 const WAKE_HI = /(?:हे|हाय)\s+(?:जीनी|जिनी)\s*/;
 const MORE_TO_COME = /(?:^|\s)(?:i|i'm|im|i am|want|wanna|need|craving|like|to|for|a|an|the|some|something|and|or|but|with|without|under|below|within|of|from|in|get|give|me|is|have|mujhe|kuch|ke|aur|mein|और|मुझे|कुछ|के|में|या)$/i;
 const SHORT_ANSWER = /^(?:yes|yeah|yep|no|nope|ok|okay|sure|haan|nahi|हाँ|हां|नहीं|yes please|place it|go ahead)[.!]?$/i;
-const PAUSE = 2500, LONG_PAUSE = 6000, NOTHING_HEARD = 9000;
+const PAUSE = 1500, SURE_PAUSE = 900, LONG_PAUSE = 5000, SHORT_PAUSE = 600, NOTHING_HEARD = 9000;
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const canListen = Boolean(Recognition);
@@ -12,7 +12,7 @@ export const canListen = Boolean(Recognition);
 export function createVoice({ language, onText, onSend, onState }) {
   if (!canListen) return null;
   let mode = 'off', wake = false, running = false, speaking = false, viaWake = false;
-  let kept = '', now = '', timer;
+  let kept = '', now = '', sure = false, timer;
   const rec = new Recognition();
   rec.continuous = true; rec.interimResults = true;
 
@@ -23,7 +23,7 @@ export function createVoice({ language, onText, onSend, onState }) {
   const wait = () => {
     clearTimeout(timer);
     const said = text();
-    timer = setTimeout(() => finish(false), !said ? NOTHING_HEARD : SHORT_ANSWER.test(said) ? 1200 : MORE_TO_COME.test(said) ? LONG_PAUSE : PAUSE);
+    timer = setTimeout(() => finish(false), !said ? NOTHING_HEARD : SHORT_ANSWER.test(said) ? SHORT_PAUSE : MORE_TO_COME.test(said) ? LONG_PAUSE : sure ? SURE_PAUSE : PAUSE);
   };
   function finish(tapped) {
     const said = text();
@@ -31,7 +31,7 @@ export function createVoice({ language, onText, onSend, onState }) {
     if (!said) return;
     if (!tapped && MORE_TO_COME.test(said)) { onText(said); toast('Finish your sentence, then tap send'); } else onSend(said);
   }
-  function listen(fromWake = false) { window.speechSynthesis?.cancel(); speaking = false; if (!fromWake) { kept = ''; now = ''; } viaWake = fromWake; set('listen'); wait(); run(); }
+  function listen(fromWake = false) { window.speechSynthesis?.cancel(); speaking = false; if (!fromWake) { kept = ''; now = ''; } viaWake = fromWake; sure = false; set('listen'); wait(); run(); }
 
   rec.onresult = (e) => {
     const heard = [...e.results].map((r) => r[0].transcript).join(' ');
@@ -41,6 +41,7 @@ export function createVoice({ language, onText, onSend, onState }) {
     }
     if (mode !== 'listen') return;
     now = viaWake ? heard.split(WAKE_HI).pop().split(WAKE).pop() : heard;
+    sure = Boolean(e.results[e.results.length - 1].isFinal);
     onText(text()); wait();
   };
   rec.onerror = (e) => {

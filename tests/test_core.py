@@ -698,3 +698,25 @@ def test_every_dish_has_a_photo(svc):
     photos = Path(__file__).parent.parent / "public" / "photos"
     slug = lambda name: re.sub(r"[^a-z]+", "-", re.sub(r"\s*\(.*\)$", "", name).lower()).strip("-")
     assert not {slug(d["name"]) for d in svc.commerce.dishes.values() if not (photos / f"{slug(d['name'])}.webp").exists()}
+
+
+def test_clear_turns_skip_the_model_and_first_is_the_dish_genie_named(svc, user, monkeypatch):
+    import app.genie.llm as llm
+    found = svc.commerce.browse_dishes(user)["dishes"]
+    a, b = found[0], next(d for d in found if d["name"].split(" (")[0] != found[0]["name"].split(" (")[0])
+    calls = []
+
+    async def fake(p, messages, tools):
+        calls.append(1)
+        if len(calls) == 1:
+            return {"choices": [{"message": {"tool_calls": [{"id": "s", "type": "function", "function": {"name": "show_options", "arguments": json.dumps({"dish_ids": [a["id"], b["id"]]})}}]}}]}
+        return {"choices": [{"message": {"content": f"I'd pick the {b['name']}. Which one?"}}]}
+
+    monkeypatch.setattr(llm, "_complete", fake)
+    g = Genie(svc, build_mcp(svc), mode="llm", providers=[{"api_key": "x", "base_url": "http://f", "model": "m", "price_in": 0, "price_out": 0}])
+    r = run(g.chat(user["id"], "suggest some options for dinner tonight"))
+    assert [o["id"] for o in r["options"]] == [b["id"], a["id"]]
+    r = run(g.chat(user["id"], "order the first one"))
+    assert r["preview"]["items"][0]["dish_id"] == b["id"]
+    r = run(g.chat(user["id"], "make it two"))
+    assert r["preview"]["items"][0]["quantity"] == 2 and len(calls) == 2

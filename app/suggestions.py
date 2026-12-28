@@ -11,7 +11,7 @@ log = logging.getLogger("twiggy")
 CACHE_SECONDS = 900
 _cache: dict[str, tuple[float, dict | None]] = {}
 
-MEALS = [(11, "breakfast", "A light breakfast under ₹200"), (16, "lunch", "Something filling for lunch under ₹350"),
+MEALS = [(4, "a late-night bite", "A dessert under ₹150"), (11, "breakfast", "A light breakfast under ₹200"), (16, "lunch", "Something filling for lunch under ₹350"),
          (19, "an evening snack", "A street food snack under ₹200"), (23, "dinner", "Something spicy for dinner under ₹300"),
          (24, "a late-night bite", "A dessert under ₹150")]
 MOODS = {"rainy": ("It's raining", "Something hot and spicy under ₹300"),

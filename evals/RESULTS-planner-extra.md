@@ -1,6 +1,6 @@
 # Eval results (planner mode, with adversarial extras)
 
-Run at 2026-12-27T16:41:56+00:00 against local.
+Run at 2026-12-27T18:34:55+00:00 against local.
 
 | Metric | Value |
 |---|---|
@@ -12,8 +12,8 @@ Run at 2026-12-27T16:41:56+00:00 against local.
 | intents_with_violations | 0 |
 | avg_tool_calls | 5.79 |
 | p50_turn_latency_ms | 13 |
-| p95_turn_latency_ms | 43 |
-| avg_intent_latency_ms | 33 |
+| p95_turn_latency_ms | 55 |
+| avg_intent_latency_ms | 38 |
 | total_tokens | 0 |
 | total_cost_usd | 0 |
 | avg_cost_usd_per_intent | 0.0 |

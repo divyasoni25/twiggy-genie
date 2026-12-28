@@ -1,4 +1,4 @@
-import { $, $$, addDish, allergenText, api, changed, confirmBox, esc, genieArt, genieFace, onChange, plate, me, rupees, setCart, SPICE, STAGES, store, toast, vegMark, wide } from './core.js';
+import { $, $$, allergenText, api, changed, confirmBox, esc, genieArt, genieFace, onChange, plate, me, orderPlaced, rupees, setCart, SPICE, STAGES, stepper, store, toast, vegMark, wide } from './core.js';
 import { showPicks } from './explore.js';
 import { canListen, createVoice } from './voice.js';
 
@@ -55,7 +55,7 @@ function outcome(name, r, ok) {
   return (r.status || 'done').replace(/_/g, ' ').toLowerCase();
 }
 
-const optionCard = (d) => `<li class="option"><div class="tint">${plate(d.name)}</div><div class="option-text"><b>${vegMark(d.veg_type)} ${esc(d.name)}</b><span>${esc(d.restaurant)}</span><span>${rupees(d.price)}, ${d.eta_minutes} min</span><span>${SPICE[d.spice_level]}, rated ${d.rating}</span></div><button class="add" type="button" data-pick="${d.id}" data-name="${esc(d.name)}">Add</button></li>`;
+const optionCard = (d) => `<li class="option"><div class="tint">${plate(d.name)}</div><div class="option-text"><b>${vegMark(d.veg_type)} ${esc(d.name)}</b><span>${esc(d.restaurant)}</span><span>${rupees(d.price)}, ${d.eta_minutes} min</span><span>${SPICE[d.spice_level]}, rated ${d.rating}</span></div><span class="step-slot" data-slot="${d.id}" data-name="${esc(d.name)}">${stepper(d.id, d.name)}</span></li>`;
 
 export const bill = (p) => `<div class="bill"><h3>${esc(p.restaurant.name)}</h3><ul>${p.items.map((i) => `<li>${plate(i.name)}<span>${i.quantity} × ${esc(i.name)}</span><b>${rupees(i.line_total)}</b></li>`).join('')}</ul>
   <dl><dt>Delivery</dt><dd>Free</dd><dt>Total</dt><dd class="sum">${rupees(p.total)}</dd></dl><p>To ${esc(p.delivery_address)}<br>In about ${p.eta_minutes} minutes</p></div>`;
@@ -87,7 +87,6 @@ function finish(li, s) {
     const ul = document.createElement('ul'); ul.className = 'options'; ul.innerHTML = s.options.map(optionCard).join('');
     if (s.preview) li.insertAdjacentHTML('beforeend', '<p class="or-these">Or one of these instead</p>');
     li.append(ul);
-    $$('[data-pick]', ul).forEach((b) => { b.onclick = async () => { if (await addDish(b.dataset.pick)) { b.textContent = 'Added'; toast(`${b.dataset.name} is in your cart`); } }; });
     if (!s.preview && wide()) showPicks(s.options, lastSearch);
   }
   if (s.flags.ordered) {
@@ -96,6 +95,7 @@ function finish(li, s) {
     li.insertAdjacentHTML('beforeend', `<a class="btn" href="#/order/${encodeURIComponent(s.flags.order.order_id)}">See your rider on the map</a>`);
   }
   setCart(s.cart);
+  if (s.flags.ordered) orderPlaced(s.flags.order);
   speak(s.text);
   scroll();
 }
@@ -169,7 +169,7 @@ export async function startGenie() {
   $('#talk').onsubmit = (e) => { e.preventDefault(); const t = $('#say').value; if (!busy) { voice?.cancel(); $('#say').value = ''; send(t); } };
   startVoice();
   $('#new-chat').onclick = () => { if (!busy) { voice?.cancel(); window.speechSynthesis?.cancel(); startGenie(); } };
-  $('#speak').onclick = () => { const on = $('#speak').getAttribute('aria-pressed') !== 'true'; $('#speak').setAttribute('aria-pressed', on); if (!on) window.speechSynthesis?.cancel(); };
+  $('#speak').onclick = () => { const on = $('#speak').getAttribute('aria-pressed') !== 'true'; $('#speak').setAttribute('aria-pressed', on); if (!on) { saying++; window.speechSynthesis?.cancel(); voice?.resume(); } };
   $('#lang').onclick = () => { lang = lang === 'en' ? 'hi' : 'en'; localStorage.setItem('twiggy_lang', lang); setLanguage(); };
   const hello = await api('/api/genie/hello');
   bubble('genie', `<div class="said">${md(hello.text)}</div>`);
@@ -194,22 +194,59 @@ function startVoice() {
       if (mode === 'off') wake.checked = false;
     },
   });
-  mic.onclick = () => { if (!busy) voice.toggle(); };
-  $('#stop').onclick = () => voice.cancel();
+  mic.onclick = () => { if (!busy) { saying++; voice.toggle(); } };
+  $('#stop').onclick = () => { saying++; voice.cancel(); };
   wake.onchange = () => { voice.setWake(wake.checked); if (wake.checked) toast('Your browser now listens for “Hey Genie”. Chrome sends the sound to Google to turn it into text.'); };
 }
-let saying = 0;
-function speak(text) {
+let saying = 0, utterances = [];
+const HINGLISH = /\b(?:hai|hain|kar doon|mein|aap|kya|chahiye|khana|dijiye|zaroor)\b/i;
+window.speechSynthesis?.getVoices();
+const voicesReady = () => new Promise((done) => {
+  if (speechSynthesis.getVoices().length) return done();
+  speechSynthesis.addEventListener('voiceschanged', done, { once: true });
+  setTimeout(done, 700);
+});
+/** Whole sentences joined into pieces of up to 180 letters: few gaps, and short enough that Chrome does not cut them off. */
+const pieces = (text) => (text.match(/[^.!?।]+(?:[.!?।]+|$)/g) || [text]).reduce((out, x) => {
+  const last = out.at(-1);
+  if (last && last.length + x.length < 180) out[out.length - 1] = last + x; else out.push(x);
+  return out;
+}, []).map((x) => x.trim()).filter(Boolean);
+function bestVoice(hindi) {
+  const all = speechSynthesis.getVoices(), is = (v, code) => v.lang.replace('_', '-').startsWith(code);
+  const order = hindi
+    ? [(v) => is(v, 'hi') && /natural|online/i.test(v.name), (v) => is(v, 'hi') && /google/i.test(v.name), (v) => is(v, 'hi')]
+    : [(v) => is(v, 'en-IN') && /natural|online/i.test(v.name), (v) => is(v, 'en-GB') && /google.*female/i.test(v.name), (v) => is(v, 'en') && /natural|google|samantha/i.test(v.name), (v) => is(v, 'en-IN'), (v) => is(v, 'en')];
+  for (const fits of order) { const v = all.find(fits); if (v) return v; }
+  return null;
+}
+async function speak(text) {
   const aloud = spoken || $('#speak').getAttribute('aria-pressed') === 'true';
+  const talking = spoken;
   spoken = false;
   if (!aloud || !window.speechSynthesis) return;
-  const hindi = /[\u0900-\u097f]/.test(text), code = hindi ? 'hi-IN' : 'en-IN';
-  const u = new SpeechSynthesisUtterance(text.replace(/\*\*/g, '').replace(/₹\s?([\d,]+)/g, hindi ? '$1 रुपये' : '$1 rupees'));
-  u.lang = code; u.voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-') === code) || null;
   const mine = ++saying;
   voice?.pause();
-  u.onend = u.onerror = () => { if (mine === saying) voice?.resume(); };
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  await voicesReady();
+  if (mine !== saying) return;
+  const hindi = /[\u0900-\u097f]/.test(text) || HINGLISH.test(text), v = bestVoice(hindi);
+  const said = text.replace(/\*\*/g, '').replace(/₹\s?([\d,]+)/g, /[\u0900-\u097f]/.test(text) ? '$1 रुपये' : '$1 rupees').replace(/\s*\n+\s*/g, ' ');
+  let ended = false;
+  const over = () => {
+    if (ended || mine !== saying) return;
+    ended = true;
+    if (talking && voice && /[?？]\s*$/.test(said)) voice.listen(); else voice?.resume();
+  };
+  if (speechSynthesis.speaking) { speechSynthesis.cancel(); await new Promise((r) => setTimeout(r, 80)); }
+  utterances = pieces(said).map((part, i, all) => {
+    const u = new SpeechSynthesisUtterance(part);
+    u.lang = v?.lang || (hindi ? 'hi-IN' : 'en-IN'); if (v) u.voice = v;
+    u.rate = 1.05;
+    if (i === all.length - 1) u.onend = u.onerror = over;
+    return u;
+  });
+  utterances.forEach((u) => speechSynthesis.speak(u));
+  setTimeout(over, 4000 + said.length * 110);
 }
 
 let lastStatus = {};
