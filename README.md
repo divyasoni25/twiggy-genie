@@ -99,17 +99,20 @@ If both LLM providers fail, Genie answers that turn with the rule-based planner,
 
 ## AI usage log
 
-I built this project with AI help, using Claude Code.
+Built agent-first with Claude Code.
 
-| Area | What AI did | What I did |
-|---|---|---|
-| Planning | Proposed the architecture and compared options | Chose Python, Gemini with a Groq fallback, Neon and Vercel |
-| Code | Wrote most of the backend, agent and web app code | Directed the features, tried the app, and reported what broke |
-| Interface | Built the pages and wrote the prompts for the dish photos (generated in Canva) | Asked for the tabs, filters, wording, photos and voice behaviour |
-| Tests and evals | Wrote the tests, trap suite and eval script, and ran them | Reviewed the results |
-| Docs | Drafted the README, ARCHITECTURE.md and diagrams | Reviewed them |
+**Core design:** one commerce layer serves REST, MCP and chat, so safety rules
+live in server code, not in prompts. Orders need a single-use confirmation ID
+bound to a hash of the cart, total and address.
 
-At run time, Genie uses Gemini, with Groq as an optional fallback and a rule-based planner when no model is available.
+| My decisions and work | Claude Code's work |
+|---|---|
+| Stack: Python, Gemini with Groq fallback, Neon, Vercel | Proposed the architecture and compared options |
+| Feature scope, interface and voice behaviour | Wrote most backend, agent and web code |
+| Tried the app, reported bugs, reviewed eval results | Wrote and ran tests |
+
+At run time, Genie uses Gemini, with an optional Groq fallback and a rule-based
+planner when no model is available.
 
 ## Google sign-in
 
